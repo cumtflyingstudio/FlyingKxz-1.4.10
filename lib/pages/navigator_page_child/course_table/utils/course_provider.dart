@@ -1,10 +1,10 @@
+// Modified by changan0617. See docs/campus-flow.md.
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:flying_kxz/pages/navigator_page.dart';
+import 'package:flying_kxz/model/prefs.dart';
+import 'package:flying_kxz/util/logger/log.dart';
 import 'package:flying_kxz/pages/navigator_page_child/course_table/course_page.dart';
-import 'package:flying_kxz/pages/navigator_page_child/course_table/utils/bean.dart';
 import 'package:flying_kxz/pages/navigator_page_child/course_table/utils/course_data.dart';
 
 
@@ -16,68 +16,81 @@ import 'package:flying_kxz/pages/navigator_page_child/course_table/utils/course_
  */
 class CourseProvider extends ChangeNotifier{
   // ignore: deprecated_member_use
-  var info = new List<List<CourseData>>(26);
+  var info = List<List<CourseData>>.generate(26, (index) => []);
   // ignore: deprecated_member_use
-  var infoByCourse = new List<CourseData>();
-  var pointArray = new List(26);
-  int curWeek;
-  int initialWeek;
-  DateTime curMondayDate;
-  DateTime admissionDate;
-  DateTime get getCurMondayDate=>curMondayDate??DateTime(2020,9,7);
+  var infoByCourse = <CourseData>[];
+  var pointArray = List.generate(26, (index) => []);
+  late int curWeek;
+  late int initialWeek;
+  late DateTime curMondayDate;
+  late DateTime admissionDate;
+  DateTime get getCurMondayDate => curMondayDate;
   List get getPointArray => pointArray;
+  /// 课程数据版本号：add/del/导入时递增，供卡片缓存判断是否需要重建
+  int revision = 0;
   CourseProvider(){
     init();
   }
-  init(){
-    if(Prefs.courseData!=null){
-      _initDateTime();
-      _initData();
-      _handlePrefs();
-      notifyListeners();
-    }else{
-      _initDateTime();
-      _initData();
-      notifyListeners();
-    }
-  }
-  handleCourseList(List<dynamic> list) {
-    if(list==null)return;
+  void init() {
+    initDateTime();
     _initData();
-    _initDateTime();
-    for(var item in list){
-      CourseData courseData = new CourseData(
-        weekList: item['weekList'],
-        weekNum: item['weekNum'],
-        lessonNum: item['lessonNum'],
-        title: item['title'],
-        location: item['location'],
-        teacher: item['teacher'],
-        credit: item['credit'],
-        durationNum: item['durationNum'],);
-      infoByCourse.add(courseData);
-      for(int week in item['weekList']){
-        info[week].add(courseData);
-        pointArray[week][courseData.lessonNum~/2+1][courseData.weekNum]++;
+    if (Prefs.courseData != null) _handlePrefs();
+    notifyListeners();
+  }
+
+  // 文件和旧缓存可能包含 11、12 节，即使当前按本科 10 节显示也要展示它们。
+  bool? _hasLateLessons;
+  int get maxLesson {
+    if (Prefs.prefs?.getInt('maxLessonNum') == 12) return 12;
+    _hasLateLessons ??= infoByCourse.any((c) =>
+        (c.lessonNum ?? 1) + (c.durationNum ?? 1) - 1 > 10);
+    return _hasLateLessons! ? 12 : 10;
+  }
+
+  void handleCourseList(List<dynamic> list) {
+    _initData();
+    initDateTime();
+    for (final item in list) {
+      _insert(CourseData.fromJson(item));
+    }
+    _saveChanges();
+    Logger.log('Course', '导入成功');
+  }
+
+  // 点阵的行列从 1 开始，1、2 节共用第 1 行，11、12 节共用第 6 行。
+  // 所有写入和恢复路径共用相同的索引，跨时段的课程覆盖每个占用的时段。
+  void _index(CourseData course, {bool removing = false, int? onlyWeek}) {
+    final day = course.weekNum;
+    final start = course.lessonNum;
+    if (day == null || day < 1 || day > 7 ||
+        start == null || start < 1 || start > 12) return;
+    final end = (start + (course.durationNum ?? 1) - 1).clamp(start, 12);
+    for (final week in (course.weekList ?? const <int>[]).toSet()) {
+      if (onlyWeek != null && week != onlyWeek) continue;
+      if (week < 1 || week >= info.length) continue;
+      if (removing) {
+        if (!info[week].remove(course)) continue;
+      } else {
+        info[week].add(course);
+      }
+      for (int row = (start + 1) ~/ 2; row <= (end + 1) ~/ 2; row++) {
+        pointArray[week][row][day] += removing ? -1 : 1;
       }
     }
+  }
+
+  void _insert(CourseData course) {
+    infoByCourse.add(course);
+    _index(course);
+  }
+
+  void _saveChanges() {
+    _hasLateLessons = null;
+    revision++;
     _savePrefs();
     notifyListeners();
-    sendInfo('主页', '导入了课表');
   }
-  ///获取2019年第1学期课表
-  ///CourseProvider().get("token","2019","1");
-  get(String year,String term) {
-    // loading = true;
-    notifyListeners();
-    String newDateTimeStr;
-    if(term=='1'){
-      newDateTimeStr = '$year-09-07';
-    }else{
-      newDateTimeStr = '${int.parse(year)+1}-03-01';
-    }
-    setAdmissionDateTime(newDateTimeStr);
-  }
+
   /// 修改当前周
   /// CourseProvider().changeWeek(5);
   changeWeek(int week){
@@ -85,98 +98,111 @@ class CourseProvider extends ChangeNotifier{
     curMondayDate = admissionDate.add(Duration(days: 7*(curWeek-1)));
     notifyListeners();
   }
-  /// 增加课程
-  /// CourseProvider().add(
-  /// )
-  void add(CourseData newCourseData){
-    infoByCourse.add(newCourseData);
-    for(int week in newCourseData.weekList){
-      info[week].add(newCourseData);
-      pointArray[week][newCourseData.lessonNum~/2+1][newCourseData.weekNum]++;
+  void add(CourseData course) => addAll([course]);
+
+  void addAll(List<CourseData> courses) {
+    if (courses.isEmpty) return;
+    for (final course in courses) {
+      _insert(course);
     }
-    _savePrefs();
-    notifyListeners();
+    _saveChanges();
   }
-  /// 删除课程
-  /// CourseProvider().del()
-  void del(CourseData delCourseData){
-    for(int i = 0;i<infoByCourse.length;i++){
-      if(_equal(delCourseData, infoByCourse[i])){
-        infoByCourse.removeAt(i--);
+
+  void removeBlockInWeek(List<CourseData> block, int week) {
+    if (week < 1 || week >= info.length) return;
+    final targets = block.where(info[week].contains).toSet();
+    if (targets.isEmpty) return;
+    for (final course in targets) {
+      _index(course, removing: true, onlyWeek: week);
+      course.weekList = course.weekList!.where((w) => w != week).toList();
+    }
+    infoByCourse.removeWhere((c) => targets.contains(c) && c.weekList!.isEmpty);
+    _saveChanges();
+  }
+
+  void del(CourseData course) => replaceGroup([course], const []);
+
+  void update(CourseData oldData, CourseData newData) =>
+      replaceGroup([oldData], [newData]);
+
+  // 同一次编辑只刷新一次索引和存储。保留原位置，新增段追加到最上层。
+  void replaceGroup(List<CourseData> old, List<CourseData> updated) {
+    final slots = Map<CourseData, int>.identity();
+    for (int i = 0; i < old.length; i++) {
+      slots[old[i]] = i;
+    }
+    final next = <CourseData>[];
+    bool changed = updated.length > old.length;
+    for (final course in infoByCourse) {
+      final slot = slots[course];
+      if (slot == null) {
+        next.add(course);
+        continue;
+      }
+      changed = true;
+      _index(course, removing: true);
+      if (slot < updated.length) {
+        next.add(updated[slot]);
+        _index(updated[slot]);
       }
     }
-    for(var week in delCourseData.weekList){
-      for(int i = 0;i<info[week].length;i++){
-        if(_equal(info[week][i], delCourseData)){
-          info[week].removeAt(i--);
-          pointArray[week][delCourseData.lessonNum~/2+1][delCourseData.weekNum]--;
+    if (!changed) return;
+    infoByCourse..clear()..addAll(next);
+    for (final course in updated.skip(old.length)) {
+      _insert(course);
+    }
+    if (updated.isNotEmpty && old.isNotEmpty) {
+      final order = Map<CourseData, int>.identity();
+      for (int i = 0; i < infoByCourse.length; i++) {
+        order[infoByCourse[i]] = i;
+      }
+      final weeks = updated.expand((c) => c.weekList ?? const <int>[]).toSet();
+      for (final week in weeks) {
+        if (week > 0 && week < info.length) {
+          info[week].sort((a, b) => order[a]!.compareTo(order[b]!));
         }
       }
     }
-    _savePrefs();
-    notifyListeners();
+    _saveChanges();
   }
+
   /// 设置开学日期
   /// CourseProvider().setAdmissionDateTime()
   void setAdmissionDateTime(String newDateTimeStr){
+    _setCurrentWeek(DateTime.parse(newDateTimeStr));
     Prefs.admissionDate = newDateTimeStr;
-    admissionDate = DateTime.parse(newDateTimeStr);
-    var difference = DateTime.now().difference(admissionDate);
-    curWeek = difference.inDays~/7 + 1;
-    if(curWeek<=0||curWeek>22) curWeek = 1;
-    initialWeek = curWeek;
     CoursePageState.coursePageController.dispose();
-    CoursePageState.coursePageController = new PageController(initialPage: curWeek-1,);
-    curMondayDate = admissionDate.add(Duration(days: 7*(curWeek-1)));
+    CoursePageState.coursePageController = PageController(initialPage: curWeek - 1);
+    CoursePageState.markControllerRecreated();
     notifyListeners();
-  }
-  /// 用于测试数据
-  /// CourseProvider().test();
-  void test(){
-    for(int index = 1;index<=22;index++){
-      debugPrint("第$index周课程");
-      for(var course in info[index]){
-        debugPrint(course.toJson().toString());
-      }
-      for(var i in pointArray[index]){
-        debugPrint(i.toString());
-      }
-    }
-    for(int i = 0;i<infoByCourse.length;i++){
-      debugPrint(infoByCourse[i].title);
-    }
-  }
-  bool _equal(CourseData courseData1,CourseData courseData2){
-    if(courseData1.title==courseData2.title&&
-    courseData1.lessonNum==courseData2.lessonNum&&
-    courseData1.weekNum==courseData2.weekNum){
-      debugPrint(courseData1.title+"==="+courseData2.title);
-      return true;
-    }
-    return false;
   }
   //课程列表打包存储到本地
   _savePrefs(){
-    debugPrint("@savePrefs");
     var result = [];
     for(CourseData courseData in infoByCourse){
       result.add(courseData.toJson());
     }
     Prefs.courseData = jsonEncode(result);
   }
-  //Prefs列表-> info,pointArray,infoByCourse
-  _handlePrefs(){
-    List courseList = jsonDecode(Prefs.courseData);
-    for(Map courseMap in courseList){
-      CourseData courseData = CourseData.fromJson(courseMap);
-      infoByCourse.add(courseData);
-      for(int week in courseData.weekList){
-        info[week].add(courseData);
-        pointArray[week][courseData.lessonNum~/2+1][courseData.weekNum]++;
-      }
+  /// 用外部文件数据整体替换课表（课表文件导入）
+  void replaceAll(List<CourseData> list, String newAdmissionDate){
+    // 解析成功后才替换原有课表。
+    final date = DateTime.parse(newAdmissionDate);
+    _initData();
+    Prefs.admissionDate = newAdmissionDate;
+    _setCurrentWeek(date);
+    list.forEach(_insert);
+    _saveChanges();
+  }
+
+  void _handlePrefs() {
+    final List courses = jsonDecode(Prefs.courseData!);
+    for (final course in courses) {
+      _insert(CourseData.fromJson(course));
     }
   }
-  _initDateTime(){
+
+  initDateTime(){
     String admissionDateStr;
     if(Prefs.admissionDate==null){
       DateTime nowDate = DateTime.now();
@@ -198,50 +224,19 @@ class CourseProvider extends ChangeNotifier{
       }
       Prefs.admissionDate = admissionDateStr;
     }
-    admissionDate = DateTime.parse(Prefs.admissionDate);
-    var difference = DateTime.now().difference(admissionDate);
+    _setCurrentWeek(DateTime.parse(Prefs.admissionDate!));
+  }
+
+  void _setCurrentWeek(DateTime date) {
+    admissionDate = date;
+    final difference = DateTime.now().difference(admissionDate);
     curWeek = difference.inDays~/7 + 1;
     if(curWeek<=0||curWeek>22) curWeek = 1;
     initialWeek = curWeek;
     curMondayDate = admissionDate.add(Duration(days: 7*(curWeek-1)));
   }
-  _handleCourseBean(CourseBean courseBean){
-    _initData();
-    // var nameMap = new Map();
-    for(var course in courseBean.kbList){
-      // //防止添加重复课程
-      // if(nameMap.containsKey(course.kcmc)){
-      //   continue;
-      // }else{
-      //   nameMap[course.kcmc] = true;
-      // }
-      //"4-6周,8-13周"->["4-6周","8-13周"]
-      var courseWeek = course.zcd.split(',');
-      // ["4-6周","8-13周"] -> [4,5,6,8,9,10,11,12,13]
-      List<int> weekList = [];
-      for(var week in courseWeek){
-        weekList.addAll(_strWeekToList(week));
-      }
-      int duration = int.parse(course.jcs.split('-')[1]) - int.parse(course.jcs.split('-')[0]) + 1;
-
-      CourseData newCourseData = new CourseData(
-        weekList: weekList,
-        weekNum: int.parse(course.xqj),
-        lessonNum: int.parse(course.jcs.split('-')[0]),
-        title: course.kcmc,
-        location: course.cdmc,
-        teacher: course.xm,
-        credit: course.xf,
-        durationNum: duration,);
-      infoByCourse.add(newCourseData);
-      for(int week in weekList){
-        info[week].add(newCourseData);
-        pointArray[week][newCourseData.lessonNum~/2+1][newCourseData.weekNum]++;
-      }
-
-    }
-  }
   _initData(){
+    _hasLateLessons = null;
     infoByCourse = [];
     for(int i =0;i<info.length;i++){
       info[i] = [];
@@ -261,7 +256,7 @@ class CourseProvider extends ChangeNotifier{
   //用于周次转换
   //"5周"->[5]    "5-12周(单)"->[5, 7, 9, 11]   "13-18周(双)"->[14, 16, 18]   "11-14周"->[11, 12, 13, 14]
   List<int> _strWeekToList(String week) {
-    List<int> weekList = new List();
+    List<int> weekList = <int>[];
     if (week.contains("单")) {
       week = week.replaceAll("周(单)", "");
       List temp = week.split('-');
@@ -292,7 +287,3 @@ class CourseProvider extends ChangeNotifier{
     return weekList;
   }
 }
-
-
-
-

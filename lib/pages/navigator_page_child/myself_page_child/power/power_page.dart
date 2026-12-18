@@ -1,26 +1,20 @@
+// Modified by changan0617. See docs/campus-flow.md.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_picker/Picker.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/Theme/theme.dart';
-import 'package:flying_kxz/flying_ui_kit/appbar.dart';
-import 'package:flying_kxz/flying_ui_kit/config.dart';
-import 'package:flying_kxz/flying_ui_kit/loading.dart';
-import 'package:flying_kxz/flying_ui_kit/picker.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:flying_kxz/pages/navigator_page.dart';
+import 'campus.dart';
+import 'package:flying_kxz/model/prefs.dart';
+import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/power/power_charge_page.dart';
+import 'package:flying_kxz/util/logger/log.dart';
 import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/power/utils/provider.dart';
-import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
+import 'package:flying_kxz/ui/ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../../../cumt_spider/cumt.dart';
 import 'components/circular_view.dart';
 
 void toPowerPage(BuildContext context) {
   Navigator.push(
       context, CupertinoPageRoute(builder: (context) => PowerPage()));
-  sendInfo('宿舍电量', '初始化宿舍电量页面');
+  Logger.log("Power", "进入");
 }
 
 class PowerPage extends StatefulWidget {
@@ -32,88 +26,182 @@ class _PowerPageState extends State<PowerPage> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   TextEditingController _powerRoomidController =
       new TextEditingController(text: Prefs.powerRoomid ?? '');
-  ThemeProvider themeProvider;
-  PowerProvider powerProvider;
-  String powerPerviewText;
-  String powerBuilding;
-  double powerPercent;
-  bool powerLoading;
+  late ThemeProvider themeProvider;
+  late PowerProvider powerProvider;
+  String? powerPreviewText;
+  String? powerBuilding;
+  double? powerPercent;
+  bool powerLoading = false;
+
+  late Campus campus = Campus.of(Prefs.powerBuilding);
+  Future<void> chooseCampus() async {
+    if (powerLoading) return;
+    final choice = await showDialog<Campus>(
+        context: context,
+        builder: (c) => SimpleDialog(title: const Text('选择校区'), children: [
+              for (final item in Campus.all)
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(c, item),
+                    child: Text(item.label))
+            ]));
+    if (!mounted || choice == null || choice == campus) return;
+    setState(() => campus = choice);
+    powerProvider.powerBuilding = '';
+    _powerRoomidController.clear();
+  }
+
+  Future<void> _handlePowerPicker() async {
+    if (powerLoading) return;
+    String query = '';
+    final name = await showDialog<String>(
+        context: context,
+        builder: (c) => StatefulBuilder(builder: (c, refresh) {
+              final matches = campus.search(query).toList();
+              return AlertDialog(
+                  title: Text(campus.label),
+                  content: SizedBox(
+                      width: 320,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        TextField(
+                            decoration: const InputDecoration(
+                                hintText: '搜索宿舍楼',
+                                prefixIcon: Icon(Icons.search)),
+                            onChanged: (v) => refresh(() => query = v)),
+                        Flexible(
+                            child: matches.isEmpty
+                                ? const Text('未找到楼栋')
+                                : ListView(shrinkWrap: true, children: [
+                                    for (final name in matches)
+                                      ListTile(
+                                          title: Text(
+                                              name == '兰梅' ? '兰梅（原研梅）' : name),
+                                          onTap: () => Navigator.pop(c, name))
+                                  ]))
+                      ])));
+            }));
+    if (mounted && name != null) powerProvider.powerBuilding = name;
+  }
+
+  @override
+  void dispose() {
+    _powerRoomidController.dispose();
+    super.dispose();
+  }
+
+  // 跳转充值页面
+  void _charge() {
+    toPowerChargePage(context);
+  }
 
   @override
   void initState() {
     super.initState();
+    campus = Campus.of(Prefs.powerBuilding);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted)
+        context.read<PowerProvider>().powerBuilding =
+            Campus.normalize(Prefs.powerBuilding);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     themeProvider = Provider.of<ThemeProvider>(context);
     powerProvider = Provider.of<PowerProvider>(context, listen: false);
-    powerPerviewText =
+    powerPreviewText =
         context.select((PowerProvider p) => p.previewTextAtDetailPage);
     powerBuilding = context.select((PowerProvider p) => p.powerBuilding);
     powerPercent = context.select((PowerProvider p) => p.percentAtDetailPage);
     powerLoading = context.select((PowerProvider p) => p.powerLoading);
     return Scaffold(
       key: _scaffoldKey,
-      appBar: FlyAppBar(
-        context,
-        "宿舍电量",
-        actions: [
-          IconButton(onPressed: (){
-            launchUrl(Uri.parse("http://ykt.cumt.edu.cn:8988/web/common/checkEle.html"));
-            }, icon: Icon(MdiIcons.batteryPositive,color: Theme.of(context).primaryColor))
-        ]
-      ),
-      body: Container(
-        height: double.infinity,
-        width: double.infinity,
-        padding: EdgeInsets.fromLTRB(spaceCardMarginRL, spaceCardMarginTB,
-            spaceCardMarginRL, spaceCardMarginTB),
-        child: Column(
-          children: [
-            PowerCircularView(
-                powerPercent: powerPercent, themeProvider: themeProvider),
-            SizedBox(
-              height: spaceCardPaddingTB * 2,
+      appBar: FlyAppBar(context, "宿舍电量"),
+      body: RefreshIndicator(
+        color: themeProvider.colorMain,
+        onRefresh: () async {
+          if (await Provider.of<PowerProvider>(context, listen: false)
+              .getPreview()) {
+            showToast("刷新成功：宿舍电量");
+          }
+        },
+        child: SingleChildScrollView(
+          physics:
+              BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              // 触摸收起键盘
+              FocusScope.of(context).requestFocus(FocusNode());
+            },
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.fromLTRB(spaceCardMarginRL, spaceCardMarginTB,
+                  spaceCardMarginRL, spaceCardMarginTB),
+              child: Column(
+                children: [
+                  PowerCircularView(
+                      powerPercent: powerPercent, themeProvider: themeProvider),
+                  SizedBox(
+                    height: spaceCardMarginTB * 2,
+                  ),
+                  FlyText.title50(
+                    powerPreviewText,
+                    color: themeProvider.colorMain,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  SizedBox(
+                    height: spaceCardMarginTB * 3,
+                  ),
+                  _buildPower(powerBuilding),
+                  SizedBox(
+                    height: spaceCardMarginTB,
+                  ),
+                  _container(
+                      title: "充值",
+                      child: Wrap(
+                        runSpacing: spaceCardPaddingTB,
+                        children: [
+                          _buildButton("前往充值",
+                              primer: false, onTap: () => _charge()),
+                        ],
+                      )),
+                  SizedBox(
+                    height: spaceCardMarginTB,
+                  ),
+                  Center(
+                    child: FlyText.miniTip30(
+                        "更新时间:" + powerProvider.requestDateTime),
+                  ),
+                  SizedBox(
+                    height: 200,
+                  )
+                ],
+              ),
             ),
-            FlyText.title50(
-              powerPerviewText,
-              color: themeProvider.colorMain,
-              fontWeight: FontWeight.bold,
-            ),
-            SizedBox(
-              height: spaceCardPaddingTB * 3,
-            ),
-            _container(child: _buildPower(powerBuilding)),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  void _handlePowerPicker() async {
-    showPicker(context, _scaffoldKey,
-        title: "选择宿舍楼",
-        pickerDatas: PowerProvider.apartment,
-        colorRight: themeProvider.colorMain,
-        isArray: false, onConfirm: (Picker picker, List value) {
-          String home = picker.getSelectedValues()[0].toString();
-          powerProvider.powerBuilding = home;
-        });
-  }
-
-  InkWell _buildButton(String title, {GestureTapCallback onTap}) {
+  InkWell _buildButton(String title,
+      {bool primer = true, GestureTapCallback? onTap}) {
+    Color borderColor = primer ? Colors.transparent : themeProvider.colorMain;
+    Color textColor = primer ? Colors.white : themeProvider.colorMain;
+    Color backgroundColor =
+        primer ? themeProvider.colorMain : Colors.transparent;
     return InkWell(
       onTap: onTap,
       child: Container(
         padding: EdgeInsets.all(spaceCardMarginRL),
         decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(borderRadiusValue),
-            color: themeProvider.colorMain),
+            border: Border.all(color: borderColor),
+            color: backgroundColor),
         child: Center(
           child: FlyText.title45(
             title,
-            color: Colors.white,
+            color: textColor,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -122,7 +210,7 @@ class _PowerPageState extends State<PowerPage> {
   }
 
   Widget _buildDiyButton(String title,
-      {@required Widget child, GestureTapCallback onTap}) {
+      {required Widget child, GestureTapCallback? onTap}) {
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -148,7 +236,7 @@ class _PowerPageState extends State<PowerPage> {
   }
 
   Widget _buildPreviewButton(String title, String previewStr,
-      {GestureTapCallback onTap}) {
+      {GestureTapCallback? onTap}) {
     return _buildDiyButton(title,
         onTap: onTap,
         child: Row(
@@ -170,12 +258,12 @@ class _PowerPageState extends State<PowerPage> {
         ));
   }
 
-  Widget _buildInputButton(String title, {GestureTapCallback onTap}) {
+  Widget _buildInputButton(String title) {
     return _buildDiyButton(title,
-        child: _buildInputBar("输入寝室号(如M2B421、Z1B104)", _powerRoomidController));
+        child: _buildInputBar(campus.hint, _powerRoomidController));
   }
 
-  Widget _container({@required Widget child}) {
+  Widget _container({required String title, required Widget child}) {
     return Container(
       decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(borderRadiusValue),
@@ -183,7 +271,19 @@ class _PowerPageState extends State<PowerPage> {
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(spaceCardPaddingRL, spaceCardPaddingTB / 2,
           spaceCardPaddingRL, spaceCardPaddingTB * 2),
-      child: child,
+      child: Wrap(
+        runSpacing: spaceCardPaddingTB,
+        children: [
+          Container(),
+          Row(
+            children: [FlyText.mainTip40(title)],
+          ),
+          Divider(
+            height: 0,
+          ),
+          child
+        ],
+      ),
     );
   }
 
@@ -206,27 +306,29 @@ class _PowerPageState extends State<PowerPage> {
     );
   }
 
-  Widget _buildPower(String powerBuilding) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(spaceCardMarginRL, 0, spaceCardMarginRL, 0),
-      child: Wrap(runSpacing: spaceCardPaddingTB, children: [
-        _buildPreviewButton("宿舍楼", powerBuilding ?? "未选择",
-            onTap: () => _handlePowerPicker()),
-        _buildInputButton("宿舍号"),
-        FlyWidgetBuilder(
-            whenFirst: powerLoading,
-            firstChild: _buildButton(
-              "加载中……",
-              onTap: () {},
-            ),
-            secondChild: _buildButton(
-              "绑定",
-              onTap: () {
-                powerProvider.powerRoomid = _powerRoomidController.text ?? "";
-                powerProvider.bindInfoAndGetPower(context);
-              },
-            )),
-      ]),
-    );
+  Widget _buildPower(String? powerBuilding) {
+    return _container(
+        title: "绑定信息",
+        child: Wrap(runSpacing: spaceCardPaddingTB, children: [
+          _buildPreviewButton("校区", campus.label, onTap: chooseCampus),
+          _buildPreviewButton(
+              "宿舍楼", (powerBuilding ?? "").isEmpty ? "未选择" : powerBuilding!,
+              onTap: () => _handlePowerPicker()),
+          _buildInputButton("大寝号"),
+          FlyWidgetBuilder(
+              whenFirst: powerLoading,
+              firstChild: _buildButton(
+                "加载中……",
+                onTap: () {},
+              ),
+              secondChild: _buildButton(
+                "绑定 & 刷新",
+                onTap: () {
+                  powerProvider.powerRoomid =
+                      _powerRoomidController.text.trim();
+                  powerProvider.bindInfoAndGetPower(context);
+                },
+              )),
+        ]));
   }
 }

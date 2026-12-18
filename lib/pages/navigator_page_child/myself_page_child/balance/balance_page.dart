@@ -1,22 +1,19 @@
+// Modified by changan0617. See docs/campus-flow.md.
+import '../power/power_charge_page.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/Theme/theme.dart';
-import 'package:flying_kxz/flying_ui_kit/appbar.dart';
-import 'package:flying_kxz/flying_ui_kit/config.dart';
-import 'package:flying_kxz/flying_ui_kit/loading.dart';
-import 'package:flying_kxz/flying_ui_kit/toast.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:flying_kxz/pages/navigator_page.dart';
-import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/balance/utils/provider.dart';
+import 'package:flying_kxz/util/logger/log.dart';
+import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/balance/provider.dart';
+import 'package:flying_kxz/ui/ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 //跳转到当前页面
 void toBalancePage(BuildContext context) {
   Navigator.push(
       context, CupertinoPageRoute(builder: (context) => BalancePage()));
-  sendInfo('校园卡', '初始化校园卡页面');
+  Logger.log('Balance', '进入');
 }
 
 class BalancePage extends StatefulWidget {
@@ -25,57 +22,96 @@ class BalancePage extends StatefulWidget {
 }
 
 class _BalancePageState extends State<BalancePage> {
-  ThemeProvider themeProvider;
-  BalanceProvider balanceProvider;
+  late ThemeProvider themeProvider;
+  late BalanceProvider balanceProvider;
   bool loading = true;
+
+  // 充值
+  void _charge() {
+    FlyDialogDIYShow(context,
+        content: Wrap(
+          runSpacing: spaceCardPaddingTB,
+          children: [
+            FlyTitle("校园卡充值"),
+            FilledButton(onPressed:(){
+              Navigator.pop(context);
+              Navigator.push(context,CupertinoPageRoute(builder:(_)=>const PowerChargePage(card:true)));
+            },child:const Text('打开校园卡充值页面')),
+            const Text('也可通过以下渠道充值'),
+            FlyText.title45(
+              '中国银行APP ->\n生活 ->\n更多 ->\n乐知校园',
+              maxLine: 10,
+            ),
+            // Image.asset("images/balanceRechargeHelp.png"),
+          ],
+        ));
+  }
+
+  // 初始化校园卡余额与宿舍电量
+  Future<void> _initBalanceHis() async {
+    await Provider.of<BalanceProvider>(context, listen: false)
+        .getBalanceHistory(context,showToasts: true);
+  }
 
   @override
   void initState() {
     super.initState();
-    Provider.of<BalanceProvider>(context,listen: false).getBalanceHistory();
+    _initBalanceHis();
   }
 
   @override
   Widget build(BuildContext context) {
     themeProvider = Provider.of<ThemeProvider>(context);
     balanceProvider = Provider.of<BalanceProvider>(context);
-
     return Scaffold(
       appBar: FlyAppBar(
         context,
         "校园卡",
       ),
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        child: RefreshIndicator(
-          color: themeProvider.colorMain,
-          onRefresh: () async {
-            // await _getBalanceDetail();
-            showToast("刷新成功");
-            sendInfo('校园卡', '刷新了校园卡流水信息');
-          },
-          child: SingleChildScrollView(
-            physics: BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics()),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                  spaceCardPaddingRL,
-                  spaceCardMarginTB,
-                  spaceCardPaddingRL,
-                  spaceCardMarginTB),
-              child: Column(
-                children: [
-                  _buildHeadCard(context),
-                  SizedBox(
-                    height: spaceCardMarginTB,
+      body: RefreshIndicator(
+        color: themeProvider.colorMain,
+        onRefresh: ()async{
+          if(await balanceProvider.getBalance(count: 1)){
+            showToast("刷新成功:校园卡余额");
+          }else{
+            showToast("刷新失败:校园卡余额");
+          }
+          bool ok = await balanceProvider.getBalanceHistory(context);
+          await Future.delayed(Duration(seconds: 1));
+          if(ok){
+            showToast("刷新成功:校园卡流水");
+          }else{
+            showToast("刷新失败:校园卡流水");
+          }
+        },
+        child: SingleChildScrollView(
+          physics:
+              BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(spaceCardMarginRL, spaceCardMarginTB,
+                spaceCardMarginRL, spaceCardMarginTB),
+            child: Wrap(
+              runSpacing: spaceCardPaddingTB,
+              children: [
+                _buildHeadCard(context),
+                Center(
+                  child: FlyText.miniTip30(
+                      "更新时间：" + balanceProvider.getBalanceHisDate),
+                ),
+                _buildBalanceDetail(context),
+                Center(
+                  child: Column(
+                    children: [
+                      FlyText.miniTip30(
+                          "更新时间：" + balanceProvider.getBalanceHisDate),
+                      FlyText.miniTip30('"我的"页面初始化时自动获取'),
+                    ],
                   ),
-                  _buildBalanceDetail(context),
-                  SizedBox(
-                    height: 300,
-                  ),
-                ],
-              ),
+                ),
+                SizedBox(
+                  height: 300,
+                )
+              ],
             ),
           ),
         ),
@@ -97,27 +133,25 @@ class _BalancePageState extends State<BalancePage> {
         SizedBox(
           height: spaceCardPaddingTB * 2,
         ),
-        balanceProvider.detailInfo != null
-            ? Wrap(
-                runSpacing: spaceCardPaddingTB * 1.5,
-                children: balanceProvider.detailInfo.data.map((item) {
-                  return _buildDetailItem(
-                      item.location, item.time, item.costMoney, item.balance);
-                }).toList(),
+        balanceProvider.detailEntity != null
+            ? ListView.builder(
+          physics: NeverScrollableScrollPhysics(),
+                itemCount: balanceProvider.detailEntity!.length,
+                itemBuilder: (BuildContext context, int index) {
+                  var item = balanceProvider.detailEntity![index];
+                  return _buildDetailItem(item['title'], item['time'],
+                      item['change'], item['balance']);
+                },
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
               )
-            : loadingAnimationIOS(),
-        SizedBox(
-          height: spaceCardPaddingTB,
-        )
+            : loadingAnimationIOS()
       ],
     ));
   }
 
-  Row _buildDetailItem(
+  Widget _buildDetailItem(
       String title, String time, String change, String balance) {
-    //处理小数点
-    balance = (double.parse(balance) / 100).toStringAsFixed(2);
-    change = (double.parse(change) / 100).toStringAsFixed(2);
     //修改余额改变的正负号 并添加色彩
     double changeInt = double.parse(change);
     Color colorItem; //卡片色彩 正为绿 负为橙
@@ -129,10 +163,12 @@ class _BalancePageState extends State<BalancePage> {
     }
     //19283->192.83
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           height: fontSizeMain40 * 3,
           width: 5,
+          margin: EdgeInsets.fromLTRB(0, spaceCardPaddingTB, 0, spaceCardPaddingTB),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(100),
             color: colorItem,
@@ -147,6 +183,7 @@ class _BalancePageState extends State<BalancePage> {
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   FlyText.title45(title),
                   SizedBox(
@@ -181,7 +218,7 @@ class _BalancePageState extends State<BalancePage> {
     );
   }
 
-  Widget _container({@required Widget child}) {
+  Widget _container({required Widget child}) {
     return Container(
       decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(borderRadiusValue),
@@ -193,27 +230,47 @@ class _BalancePageState extends State<BalancePage> {
     );
   }
 
+  InkWell _buildButton(String title,
+      {bool primer = true, GestureTapCallback? onTap}) {
+    Color borderColor = primer ? Colors.transparent : themeProvider.colorMain;
+    Color textColor = primer ? Colors.white : themeProvider.colorMain;
+    Color backgroundColor =
+        primer ? themeProvider.colorMain : Colors.transparent;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.all(spaceCardMarginRL),
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(borderRadiusValue),
+            border: Border.all(color: borderColor),
+            color: backgroundColor),
+        child: Center(
+          child: FlyText.title45(
+            title,
+            color: textColor,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeadCard(BuildContext context) {
     return _container(
         child: Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Text(
-          Prefs.balance ?? "0.00",
+          balanceProvider.balance,
           style: TextStyle(
               fontSize: ScreenUtil().setSp(90), fontWeight: FontWeight.bold),
         ),
         SizedBox(
           height: spaceCardPaddingTB / 2,
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            FlyText.mini30(
-              "卡号：" + (Prefs.cardNum == null ? "000000" : Prefs.cardNum),
-              color: Theme.of(context).primaryColor.withOpacity(0.5),
-            ),
-          ],
+        FlyText.mini30(
+          "卡号：" + balanceProvider.cardNum,
+          color: Theme.of(context).primaryColor.withOpacity(0.5),
         ),
         SizedBox(
           height: spaceCardPaddingTB * 1.5,
@@ -225,10 +282,7 @@ class _BalancePageState extends State<BalancePage> {
 
   InkWell _buildRechargeButton() {
     return InkWell(
-      onTap: () {
-        // toBalanceRechargePage(context);
-        showToast('暂未开放');
-      },
+      onTap: () => _charge(),
       child: Container(
         padding: EdgeInsets.all(spaceCardMarginRL),
         decoration: BoxDecoration(

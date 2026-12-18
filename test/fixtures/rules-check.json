@@ -1,0 +1,42 @@
+{
+  "checksum": "cd9321fc8a9c6a9bf093fd6d4efb0b4faa699a105ed9d7ae061081a86e2ab9fb",
+  "enabled": true,
+  "keyId": "primary-v1",
+  "schemaVersion": 1,
+  "signature": "XPpScIwV0GGEsjNqTf1r6dAN0G0bVktUuyJ+pTTlh9LJUFiNKqtfCYmmKtj8Lr1D4Udn3+stUVuMH2ggaqtXCA==",
+  "version": "bundled-v1-2026-08-30.1",
+  "workflows": {
+    "campusCardRecharge": {
+      "id": "cumt-campus-card-recharge-navigation",
+      "mode": "manual",
+      "selectors": {
+        "ready": [
+          "#app",
+          "body"
+        ]
+      },
+      "startUrl": "https://yktm.cumt.edu.cn/plat/shouyeUser",
+      "target": {
+        "host": "yktm.cumt.edu.cn",
+        "path": "/campus-card/cardRecharge",
+        "title": "卡片充值"
+      }
+    },
+    "electricRecharge": {
+      "id": "cumt-electric-recharge-navigation",
+      "mode": "manual",
+      "selectors": {
+        "ready": [
+          "#inputroomid",
+          "#goSubmits"
+        ]
+      },
+      "startUrl": "https://yktm.cumt.edu.cn/plat/shouyeUser",
+      "target": {
+        "host": "yktm.cumt.edu.cn",
+        "path": "/web/common/checkEle.html",
+        "title": "缴电费"
+      }
+    }
+  }
+}

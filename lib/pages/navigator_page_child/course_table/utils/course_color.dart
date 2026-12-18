@@ -1,27 +1,21 @@
+// Modified by changan0617. See docs/campus-flow.md.
 import 'dart:ui';
 
 class CourseColor{
   static Map<String,Color> c = {};
   static int _curIndex = 0;
-  static final List<Color> _colorLessonCard = [
-    Color.fromARGB(255, 102,204,153),
-    Color(0xFF6699FF),
-    Color.fromARGB(255, 255,153,153),
-    Color.fromARGB(255, 166,145,248),
-    Color.fromARGB(255, 62,188,202),
-    Color.fromARGB(255, 255,153,102),
-    Color(0xFF4ecccc),
-    Color(0xFFff9bcb)
+  static const _colorLessonCard = [
+    Color(0xFF34A8B5), Color(0xFFCC8B65), Color(0xFF58B892),
+    Color(0xFF608CE0), Color(0xFFD29091), Color(0xFF8684D8),
   ];
   CourseColor(String str){
     if(!c.containsKey(str)){
-      c[str] = _colorLessonCard[_curIndex++];
-      _curIndex%=(_colorLessonCard.length-1);
+      c[str] = _colorLessonCard[_curIndex++ % _colorLessonCard.length];
     }
   }
   //CourseColor.fromStr("English")返回English的色彩
-  static Color fromStr(String str){
-    if(str==null) return c[0];
-    return c[str];
+  static Color fromStr(String? str){
+    if(str==null)return _colorLessonCard.first;
+    return c.putIfAbsent(str,()=>_colorLessonCard[_curIndex++ % _colorLessonCard.length]);
   }
 }

@@ -1,3 +1,4 @@
+// Modified by changan0617. See docs/campus-flow.md.
 
 
 import 'package:flutter/cupertino.dart';
@@ -8,14 +9,14 @@ import 'package:provider/provider.dart';
 class PointArray extends StatefulWidget {
   final Color colorFirst;
   final Color colorSecond;
-  PointArray({Key key, this.colorFirst, this.colorSecond}):super(key: key);
+  PointArray({Key? key, required this.colorFirst, required this.colorSecond}):super(key: key);
   @override
   _PointArrayState createState() => _PointArrayState();
 }
 
 class _PointArrayState extends State<PointArray> {
-  double widgetWidth;//容器边长
-  CourseProvider courseProvider;
+  late double widgetWidth;//容器边长
+  late CourseProvider courseProvider;
   @override
   Widget build(BuildContext context) {
     this.widgetWidth = MediaQuery.of(context).size.height/50;
@@ -42,8 +43,8 @@ class _PointArrayState extends State<PointArray> {
   Widget _point(int index){
     double size = widgetWidth/4;
     return Container(
-      width: index==courseProvider.curWeek?size*1.5:size,
-      height: index==courseProvider.curWeek?size*1.5:size,
+      width: index==courseProvider.curWeek?size*1.9:size,
+      height: index==courseProvider.curWeek?size*1.9:size,
       decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(100),
           color: index==courseProvider.curWeek?widget.colorFirst: widget.colorSecond

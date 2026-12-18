@@ -1,20 +1,16 @@
+// Modified by changan0617. See docs/campus-flow.md.
 
-import 'dart:convert';
-
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_easyhub/flutter_easy_hub.dart';
-import 'package:flying_kxz/flying_ui_kit/bottom_sheet.dart';
-import 'package:flying_kxz/flying_ui_kit/config.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/toast.dart';
+import 'package:flying_kxz/model/global.dart';
+import 'package:flying_kxz/model/prefs.dart';
+import 'package:flying_kxz/util/logger/log.dart';
 import 'package:flying_kxz/pages/navigator_page_child/diy_page_child/exam/exam_data.dart';
-import 'package:flying_kxz/Model/global.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:flying_kxz/pages/navigator_page.dart';
-import 'package:flying_kxz/pages/navigator_page_child/diy_page_child/exam/exam_page.dart';
+import 'package:flying_kxz/ui/ui.dart';
 
 class ExamAddView extends StatefulWidget {
+  /// 编辑模式：传入原考试数据，预填信息，确认后原地更新
+  final ExamData? initialExam;
+  const ExamAddView({Key? key, this.initialExam}) : super(key: key);
   @override
   _ExamAddViewState createState() => _ExamAddViewState();
 }
@@ -22,9 +18,23 @@ class ExamAddView extends StatefulWidget {
 class _ExamAddViewState extends State<ExamAddView> {
   TextEditingController courseController = new TextEditingController();
   TextEditingController localController = new TextEditingController();
-  DateTime date;//日期
-  DateTime startTime;//开始时间
-  DateTime endTime;//结束时间
+  DateTime? date;//日期
+  DateTime? startTime;//开始时间
+  DateTime? endTime;//结束时间
+  bool get _isEditMode => widget.initialExam != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEditMode) {
+      final e = widget.initialExam!;
+      courseController.text = e.courseName ?? '';
+      localController.text = e.location ?? '';
+      if (e.year != null && e.month != null && e.day != null) {
+        date = DateTime(e.year!, e.month!, e.day!);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +45,7 @@ class _ExamAddViewState extends State<ExamAddView> {
       },
       child: FlyBottomSheetScaffold(context,
           onCancel: ()=>Navigator.pop(context,false),
-          title: "添加倒计时",
+          title: _isEditMode?"修改倒计时":"添加倒计时",
           onDetermine: ()=>determineFunc(),
           child:SingleChildScrollView(
             physics: BouncingScrollPhysics(),
@@ -56,7 +66,7 @@ class _ExamAddViewState extends State<ExamAddView> {
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [
                               date==null?FlyText.mainTip40('未选择',):
-                              FlyText.main40("${date.year}-${date.month}-${date.day}")
+                              FlyText.main40("${date?.year}-${date?.month}-${date?.day}")
                               ,
                               Icon(Icons.keyboard_arrow_right_rounded,)
                             ],
@@ -77,7 +87,7 @@ class _ExamAddViewState extends State<ExamAddView> {
     );
   }
   Widget inputBar(String hintText,TextEditingController controller,
-      {FormFieldSetter<String> onSaved,bool autofocus = false}){
+      {FormFieldSetter<String>? onSaved,bool autofocus = false}){
     return Container(
       padding: EdgeInsets.fromLTRB(spaceCardPaddingRL, 0, spaceCardPaddingRL, 0),
       decoration: BoxDecoration(
@@ -114,18 +124,39 @@ class _ExamAddViewState extends State<ExamAddView> {
       showToast('请填写完整~');
       return;
     }
+    // 编辑模式：原地更新原考试数据（保留原 dateTime 的时间部分）
+    if (_isEditMode) {
+      final e = widget.initialExam!;
+      String newDate = "${date?.year}-${date?.month}-${date?.day}";
+      final old = e.dateTime ?? '';
+      if (old.contains('(')) {
+        newDate += old.substring(old.indexOf('('));
+      }
+      e.courseName = courseController.text;
+      e.location = localController.text;
+      e.dateTime = newDate;
+      e.year = date?.year;
+      e.month = date?.month;
+      e.day = date?.day;
+      ExamData.mergeDuplicates(Global.examList);
+      Prefs.examData = ExamData.examJsonEncode(Global.examList);
+      Logger.log('Exam', '修改');
+      Navigator.pop(context);
+      return;
+    }
     var newCountDownInfo = ExamData(
         courseName: courseController.text,
         location: localController.text,
-        dateTime: "${date.year}-${date.month}-${date.day}",
-        year: date.year,
-        month: date.month,
-        day: date.day,
+        dateTime: "${date?.year}-${date?.month}-${date?.day}",
+        year: date?.year,
+        month: date?.month,
+        day: date?.day,
         diy: true
     );
     Global.examList.add(newCountDownInfo);
+    ExamData.mergeDuplicates(Global.examList);
     Prefs.examData = ExamData.examJsonEncode(Global.examList);
-    sendInfo('考试倒计时', '添加了考试:${newCountDownInfo.courseName}');
+    Logger.log('Exam', '添加');
     Navigator.pop(context);
   }
 
