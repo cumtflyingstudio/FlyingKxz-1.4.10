@@ -58,16 +58,17 @@ class CourseData {
     _remark = remark??'';
     CourseColor(_title);
 }
+  // Modified by changan0617: keep optional text consistent with CourseData().
   CourseData.fromJson(dynamic json) {
     _title = json["title"];
-    _location = json["location"];
-    _teacher = json["teacher"];
-    _credit = json["credit"];
+    _location = json["location"]?.toString() ?? '';
+    _teacher = json["teacher"]?.toString() ?? '';
+    _credit = json["credit"]?.toString() ?? '';
     _weekList = json["weekList"] != null ? json["weekList"].cast<int>() : [];
     _weekNum = json["weekNum"];
     _lessonNum = json["lessonNum"];
     _durationNum = json["durationNum"];
-    _remark = json["remark"];
+    _remark = json["remark"]?.toString() ?? '';
     CourseColor(_title);
   }
 
