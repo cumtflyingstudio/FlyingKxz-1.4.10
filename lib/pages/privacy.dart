@@ -1,12 +1,9 @@
+// Modified by changan0617. See docs/campus-flow.md.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text_widgets.dart';
-import 'package:flying_kxz/flying_ui_kit/buttons.dart';
-import 'package:flying_kxz/flying_ui_kit/webview.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flying_kxz/model/prefs.dart';
+import 'package:flying_kxz/ui/ui.dart';
 
 class Privacy extends StatefulWidget {
   @override
@@ -49,12 +46,12 @@ class _PrivacyState extends State<Privacy> {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             FlyTextButton('暂不使用',color: Colors.black.withOpacity(0.5),onTap: (){
-              Prefs.prefs.setBool('privacy', false);
+              Prefs.prefs?.setBool('privacy', false);
               Navigator.of(context).pop(false);
             },),
             Container(),
             FlyTextButton('同意',onTap: (){
-              Prefs.prefs.setBool('privacy', true);
+              Prefs.prefs?.setBool('privacy', true);
               Navigator.of(context).pop(true);
             },)
 

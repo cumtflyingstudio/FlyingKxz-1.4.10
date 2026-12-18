@@ -1,0 +1,134 @@
+{
+  "checksum": "23773505ded8105dbf39db8fea2de7a5c7898f78b2dcc76f5d2aaf68921b9f7a",
+  "enabled": true,
+  "keyId": "primary-v1",
+  "maxAppVersion": "2.99.99",
+  "minAppVersion": "2.0.0",
+  "schemaVersion": 1,
+  "signature": "j0nqHZxxc01QBUfWfkWLgHdeWFKZ0o7A7N0mKv1ST+Dgn/QGRO5sfp76LFER2f9wPEo8Cz9V0fl+MUFGU1jNBQ==",
+  "updatedAt": "2026-08-28T12:00:00+08:00",
+  "version": "legacy-safe-2026-08-28.1",
+  "workflows": {
+    "course": {
+      "home": {
+        "host": "jwxt.cumt.edu.cn",
+        "path": "/jwglxt/xtgl/index_initMenu.html"
+      },
+      "id": "cumt-jwxt-course-import-navigation",
+      "selectors": {
+        "menuGroupTitle": "信息查询",
+        "menuGroups": [
+          "#drop1",
+          "a.dropdown-toggle[href='#']"
+        ],
+        "navigationToggles": [
+          "#cd_btn",
+          "button.navbar-toggle[data-target='.bs-navbar-collapse']",
+          ".navbar-toggle.collapsed"
+        ],
+        "ready": [
+          "body"
+        ],
+        "targetLinks": [
+          "a[onclick*=\"N2151\"]"
+        ]
+      },
+      "startUrl": "http://jwxt.cumt.edu.cn/jwglxt/xtgl/login_slogin.html",
+      "target": {
+        "host": "jwxt.cumt.edu.cn",
+        "menuCode": "N2151",
+        "path": "/jwglxt/xtgl/index_initMenu.html",
+        "title": "个人课表查询"
+      },
+      "wait": {
+        "attempts": 60,
+        "intervalMs": 250
+      }
+    },
+    "exam": {
+      "home": {
+        "host": "jwxt.cumt.edu.cn",
+        "path": "/jwglxt/xtgl/index_initMenu.html"
+      },
+      "id": "cumt-jwxt-exam-import-navigation",
+      "selectors": {
+        "menuGroupTitle": "信息查询",
+        "menuGroups": [
+          "#drop1",
+          "a.dropdown-toggle[href='#']"
+        ],
+        "navigationToggles": [
+          "#cd_btn",
+          "button.navbar-toggle[data-target='.bs-navbar-collapse']",
+          ".navbar-toggle.collapsed"
+        ],
+        "ready": [
+          "body"
+        ],
+        "targetLinks": [
+          "a[onclick*=\"N358105\"]"
+        ]
+      },
+      "startUrl": "http://jwxt.cumt.edu.cn/jwglxt/xtgl/login_slogin.html",
+      "target": {
+        "host": "jwxt.cumt.edu.cn",
+        "menuCode": "N358105",
+        "path": "/jwglxt/xtgl/index_initMenu.html",
+        "title": "考试信息查询"
+      },
+      "wait": {
+        "attempts": 60,
+        "intervalMs": 250
+      }
+    },
+    "score": {
+      "home": {
+        "host": "jwxt.cumt.edu.cn",
+        "path": "/jwglxt/xtgl/index_initMenu.html"
+      },
+      "id": "cumt-jwxt-score-import-navigation",
+      "pagination": {
+        "maxPages": 100,
+        "selectors": {
+          "firstPage": "#first_pager",
+          "grid": "#tabGrid",
+          "loading": "#load_tabGrid",
+          "nextPage": "#next_pager"
+        },
+        "wait": {
+          "attempts": 60,
+          "intervalMs": 250
+        }
+      },
+      "selectors": {
+        "menuGroupTitle": "信息查询",
+        "menuGroups": [
+          "#drop1",
+          "a.dropdown-toggle[href='#']"
+        ],
+        "navigationToggles": [
+          "#cd_btn",
+          "button.navbar-toggle[data-target='.bs-navbar-collapse']",
+          ".navbar-toggle.collapsed"
+        ],
+        "ready": [
+          "body"
+        ],
+        "targetLinks": [
+          "a[onclick*=\"N305005\"]"
+        ]
+      },
+      "startUrl": "http://jwxt.cumt.edu.cn/jwglxt/xtgl/login_slogin.html",
+      "target": {
+        "host": "jwxt.cumt.edu.cn",
+        "menuCode": "N305005",
+        "path": "/jwglxt/xtgl/index_initMenu.html",
+        "title": "学生成绩查询"
+      },
+      "wait": {
+        "attempts": 60,
+        "intervalMs": 250
+      }
+    }
+  }
+}

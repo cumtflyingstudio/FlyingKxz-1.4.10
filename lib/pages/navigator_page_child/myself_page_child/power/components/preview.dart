@@ -6,13 +6,22 @@ import '../../components/preview_view.dart';
 import '../power_page.dart';
 
 class PowerPreviewView extends StatefulWidget {
-  const PowerPreviewView({Key key}) : super(key: key);
+  const PowerPreviewView({Key? key}) : super(key: key);
 
   @override
   State<PowerPreviewView> createState() => _PowerPreviewViewState();
 }
 
 class _PowerPreviewViewState extends State<PowerPreviewView> {
+  initData() async {
+    await Provider.of<PowerProvider>(context, listen: false).getPreview();
+  }
+  @override
+  void initState() {
+    // TODO: implement initState
+    super.initState();
+    initData();
+  }
   @override
   Widget build(BuildContext context) {
     final powerProvider = Provider.of<PowerProvider>(context);

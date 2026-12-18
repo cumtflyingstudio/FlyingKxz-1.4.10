@@ -1,34 +1,26 @@
+// Modified by changan0617. See docs/campus-flow.md.
 //登录页面 是进入App的第一个页面
 import 'dart:ui';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/painting.dart';
-import 'package:flutter/rendering.dart';
+import 'app_upgrade.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
-import 'package:flutter_easyhub/flutter_easy_hub.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:flying_kxz/cumt_spider/cumt.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/config.dart';
-import 'package:flying_kxz/flying_ui_kit/custome_router.dart';
-import 'package:flying_kxz/flying_ui_kit/dialog.dart';
-import 'package:flying_kxz/flying_ui_kit/loading.dart';
-import 'package:flying_kxz/flying_ui_kit/toast.dart';
-import 'package:flying_kxz/flying_ui_kit/webview.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:flying_kxz/net_request/login_check_get.dart';
+import 'package:flying_kxz/model/prefs.dart';
 import 'package:flying_kxz/pages/navigator_page.dart';
 import 'package:flying_kxz/pages/privacy.dart';
+import 'package:flying_kxz/ui/animated.dart';
+import 'package:flying_kxz/ui/ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'app_upgrade.dart';
+import '../cumt/cumt.dart';
 
 //跳转到当前页面
 void toLoginPage(BuildContext context) async {
   Navigator.of(context).pushAndRemoveUntil(
-      CustomRoute(LoginPage(), milliseconds: 1000), (route) => route == null);
+      FadeTransitionRouter(LoginPage(), milliseconds: 1000),
+      (route) => route == null);
 }
 
 //登录页面
@@ -40,29 +32,34 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   TextEditingController _userNameController = new TextEditingController();
   TextEditingController _passWordController = new TextEditingController();
-  String _username; //账号
-  String _password; //密码
+  late String _username; //账号
+  late String _password; //密码
+  bool _obscurePassword = true; //密码是否隐藏（小眼睛切换）
   GlobalKey<FormState> _formKey = GlobalKey<FormState>(); //表单状态
   bool _loading = false;
   int loginCount = 1; //登陆次数,>=3则特别提示
+
   @override
   void initState() {
     super.initState();
     checkUpgrade(context);
   }
+
   //用户登录
   _loginHandler() async {
-    if(Prefs.prefs.getBool('privacy')!=true){
+    if (Prefs.prefs?.getBool('privacy') != true) {
       var ok = await FlyDialogDIYShow(context, content: Privacy());
-      if(ok!=true) return;
+      if (ok != true) return;
     }
     FocusScope.of(context).requestFocus(FocusNode()); //收起键盘
-    setState(() {_loading = true;});
+    setState(() {
+      _loading = true;
+    });
     var _form = _formKey.currentState;
-    _form.save();
+    _form?.save();
     //判空
     if (_password.isEmpty || _username.isEmpty) {
-      showToast( "请填写学号密码");
+      showToast("请填写学号密码");
       setState(() {
         _loading = false;
       });
@@ -70,27 +67,29 @@ class _LoginPageState extends State<LoginPage> {
     }
     Cumt cumt = Cumt.getInstance();
     //检测是否激活&验证码
-    if (await loginCheckGet(context, username: _username)) {
+    if (await cumt.loginCheckGet(context, username: _username)) {
       //新登录
-      if(await cumt.login(_username, _password,)){
-
+      if (await cumt.login(
+        _username,
+        _password,
+      )) {
         Prefs.visitor = false;
         var namePhoneMap = await cumt.getNamePhone();
         Prefs.name = namePhoneMap['name'];
         Prefs.phone = namePhoneMap['phone'];
         toNavigatorPage(context);
-      }else{
+      } else {
         setState(() {
           _loading = false;
         });
       }
-    }else{
+    } else {
       setState(() {
         _loading = false;
       });
     }
-
   }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -105,8 +104,10 @@ class _LoginPageState extends State<LoginPage> {
             _buildBackground(),
             Padding(
               padding: EdgeInsets.fromLTRB(
-                  ScreenUtil().setWidth(deviceWidth * 0.08), 0,
-                  ScreenUtil().setWidth(deviceWidth * 0.08), 0),
+                  ScreenUtil().setWidth(deviceWidth * 0.08),
+                  0,
+                  ScreenUtil().setWidth(deviceWidth * 0.08),
+                  0),
               child: Column(
                 children: <Widget>[
                   Expanded(
@@ -179,8 +180,6 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
-
-
   Widget _buildInputBody() {
     return Column(
       children: [
@@ -188,7 +187,7 @@ class _LoginPageState extends State<LoginPage> {
           context,
           '输入学号',
           _userNameController,
-          onSaved: (String value) => _username = value,
+          onSaved: (String? value) => _username = value ?? '',
         ),
         SizedBox(
           height: fontSizeMini38 * 2,
@@ -197,8 +196,9 @@ class _LoginPageState extends State<LoginPage> {
           context,
           '融合门户密码(默认身份证后6位）',
           _passWordController,
-          onSaved: (String value) => _password = value,
-          obscureText: true,
+          onSaved: (String? value) => _password = value ?? '',
+          obscureText: _obscurePassword,
+          showVisibilityToggle: true,
         ),
         SizedBox(
           height: fontSizeMini38 * 5,
@@ -212,8 +212,9 @@ class _LoginPageState extends State<LoginPage> {
     BuildContext context,
     String hintText,
     TextEditingController controller, {
-    FormFieldSetter<String> onSaved,
+    FormFieldSetter<String>? onSaved,
     bool obscureText = false,
+    bool showVisibilityToggle = false,
   }) =>
       Container(
         padding: EdgeInsets.fromLTRB(spaceCardPaddingRL * 1.4,
@@ -224,18 +225,36 @@ class _LoginPageState extends State<LoginPage> {
         child: TextFormField(
           textAlign: TextAlign.start,
           style: TextStyle(fontSize: fontSizeMain40, color: Colors.white),
-          obscureText: obscureText, //是否是密码
-          controller: controller, //控制正在编辑的文本。通过其可以拿到输入的文本值
+          obscureText: obscureText,
+          //是否是密码
+          controller: controller,
+          //控制正在编辑的文本。通过其可以拿到输入的文本值
           cursorColor: colorMain,
           decoration: InputDecoration(
             hintStyle: TextStyle(
                 fontSize: fontSizeMain40, color: Colors.white.withOpacity(0.8)),
             border: InputBorder.none, //下划线
             hintText: hintText, //点击后显示的提示语
+            // 小眼睛：点一下切换密码显示/隐藏
+            suffixIcon: showVisibilityToggle
+                ? IconButton(
+                    icon: Icon(
+                      obscureText ? Icons.visibility_off : Icons.visibility,
+                      color: Colors.white,
+                      size: fontSizeMain40 * 1.2,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _obscurePassword = !_obscurePassword;
+                      });
+                    },
+                  )
+                : null,
           ),
           onSaved: onSaved,
         ),
       );
+
   Widget _buildBottom() {
     return Column(
       children: [
@@ -248,16 +267,20 @@ class _LoginPageState extends State<LoginPage> {
                 children: [
                   _buildFlatButton("隐私政策", onPressed: () {
                     Navigator.push(
-                        context, CupertinoPageRoute(builder: (context) => FlyWebView(
-                      title: "隐私政策",
-                      initialUrl: "https://kxz.atcumt.com/privacy.html",
-                    )));
-                  })
+                        context,
+                        CupertinoPageRoute(
+                            builder: (context) => FlyWebView(
+                                  title: "隐私政策",
+                                  initialUrl:
+                                      "https://kxz.atcumt.com/privacy.html",
+                                )));
+                  }),
                 ],
               ),
             ),
             Container(
               height: ScreenUtil().setWidth(35),
+              margin: EdgeInsets.symmetric(horizontal: 10),
               width: 1,
               color: Colors.white.withOpacity(0.5),
             ),
@@ -267,7 +290,7 @@ class _LoginPageState extends State<LoginPage> {
                 children: [
                   _buildFlatButton("无法登录", onPressed: () async {
                     Clipboard.setData(ClipboardData(text: "839372371"));
-                    showToast( "已复制反馈QQ群号至剪切板");
+                    showToast("已复制反馈QQ群号至剪切板");
                     FlyDialogDIYShow(context,
                         content: Wrap(
                           children: [
@@ -279,8 +302,8 @@ class _LoginPageState extends State<LoginPage> {
                                   maxLine: 10,
                                 ),
                                 InkWell(
-                                  onTap: () => launchUrl(
-                                      Uri.tryParse("http://authserver.cumt.edu.cn/authserver/login")),
+                                  onTap: () => launchUrl(Uri.parse(
+                                      "http://authserver.cumt.edu.cn/authserver/login")),
                                   child: FlyText.main35("➡️点我跳转至融合门户验证或找回密码",
                                       maxLine: 10, color: Colors.blue),
                                 ),
@@ -288,7 +311,6 @@ class _LoginPageState extends State<LoginPage> {
                                   "\n挂VPN可能会无法登录，直接用流量或wifi登录即可",
                                   maxLine: 10,
                                 ),
-
                                 FlyText.mainTip35(
                                     "\n如果依然无法登录请进反馈群联系我们\n（已自动复制QQ群号）",
                                     maxLine: 10),
@@ -303,54 +325,60 @@ class _LoginPageState extends State<LoginPage> {
           ],
         ),
         SizedBox(
-          height: fontSizeMini38,
+          height: spaceCardMarginTB,
+        ),
+        _buildFlatButton("ICP备案号：鲁ICP备2024109602号-1A", onPressed: () {
+          Navigator.push(
+              context,
+              CupertinoPageRoute(
+                  builder: (context) => FlyWebView(
+                        title: "ICP备案号：鲁ICP备2024109602号-1A",
+                        initialUrl: "https://beian.miit.gov.cn",
+                      )));
+        }),
+        SizedBox(
+          height: spaceCardMarginTB * 2,
         ),
       ],
     );
   }
 
   //小按钮
-  Widget _buildFlatButton(String text,
-          {VoidCallback onPressed}) =>
-      FlatButton(
-        onPressed: onPressed,
-        highlightColor: Colors.transparent, //点击后的颜色为透明
-        splashColor: Colors.transparent, //点击波纹的颜色为透明
+  Widget _buildFlatButton(String text, {VoidCallback? onPressed}) => InkWell(
+        onTap: onPressed,
         child: FlyText.main35(
           text,
           color: Colors.white.withOpacity(0.6),
         ),
       );
+
   //登录按钮
   Widget _buildLoginButton() {
     return LayoutBuilder(
       builder: (context, parSize) {
-        return _loading == false
-            ? Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(100),
-                  color: colorLoginPageMain.withOpacity(0.6),
-                ),
-                child: InkWell(
-                  splashColor: Colors.black12,
-                  borderRadius: BorderRadius.circular(100),
-                  onTap: () => _loginHandler(),
-                  child: Container(
-                      height: fontSizeMain40 * 2.8,
-                      width: parSize.maxWidth * 0.5,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(100),
-                      ),
-                      child: FlyText.title45('登录', color: Colors.white)),
-                ),
-              )
-            : Container(
-                alignment: Alignment.topCenter,
-                height: fontSizeMain40 * 2.8,
-                width: parSize.maxWidth * 0.7,
-                child: loadingAnimationTwoCircles(),
-              );
+        return FlyAnimatedCrossFade(
+          firstChild: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(100),
+              color: colorLoginPageMain.withOpacity(0.6),
+            ),
+            child: InkWell(
+              splashColor: Colors.black12,
+              borderRadius: BorderRadius.circular(100),
+              onTap: () => _loginHandler(),
+              child: Container(
+                  height: fontSizeMain40 * 2.8,
+                  width: parSize.maxWidth * 0.5,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: FlyText.title45('登录', color: Colors.white)),
+            ),
+          ),
+          secondChild: loadingAnimationTwoCircles(size: fontSizeMain40 * 2.8),
+          showSecond: _loading,
+        );
       },
     );
   }

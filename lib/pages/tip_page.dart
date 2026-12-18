@@ -1,24 +1,15 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_screenutil/screenutil.dart';
-import 'package:flying_kxz/cumt_spider/cumt.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text_widgets.dart';
-import 'package:flying_kxz/flying_ui_kit/appbar.dart';
-import 'package:flying_kxz/flying_ui_kit/buttons.dart';
-import 'package:flying_kxz/flying_ui_kit/config.dart';
-import 'package:flying_kxz/flying_ui_kit/toast.dart';
-import 'package:flying_kxz/flying_ui_kit/webview.dart';
-import 'package:flying_kxz/pages/navigator_page_child/myself_page.dart';
+import 'package:flying_kxz/ui/ui.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../cumt/cumt.dart';
 import 'navigator_page.dart';
 
 //跳转到当前页面
 void toTipPage() {
-  FlyNavigatorPageState.navigatorKey.currentState.push(CupertinoPageRoute(builder: (BuildContext context)=>TipPage()));
+  FlyNavigatorPageState.navigatorKey.currentState?.push(CupertinoPageRoute(builder: (BuildContext context)=>TipPage()));
 }
 class TipPage extends StatefulWidget {
   @override
@@ -72,7 +63,7 @@ class _TipPageState extends State<TipPage> {
                       ),
                     ),
                     Center(
-                      child: FlyText.miniTip30('连接后记得去网站："http://10.2.5.251"登录',maxLine: 100,),
+                      child: FlyText.miniTip30('连接后记得去网站："http://10.2.5.251"登录，或者使用矿小助的"校园网自动登录"功能登录',maxLine: 100,),
                     )
                   ],
                 ),
@@ -85,11 +76,9 @@ class _TipPageState extends State<TipPage> {
                   children: [
                     _buildTitle('使用矿大VPN'),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _buildButton('苹果VPN',MdiIcons.apple ,'iOS VPN指引','http://nic.cumt.edu.cn/info/1201/2407.htm'),
-                        _buildButton('安卓VPN',MdiIcons.android ,'安卓 VPN指引','http://nic.cumt.edu.cn/info/1201/2408.htm')
-
+                        _buildButton('矿大VPN',MdiIcons.network ,'VPN指引','https://www.cumt.edu.cn/a8/b4/c19686a567476/page.htm'),
                       ],
                     )
                   ],

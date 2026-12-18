@@ -1,3 +1,4 @@
+<!-- Modified by changan0617. See docs/campus-flow.md. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.atcumt.kxz">
    <application
@@ -32,4 +33,7 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+
 </manifest>

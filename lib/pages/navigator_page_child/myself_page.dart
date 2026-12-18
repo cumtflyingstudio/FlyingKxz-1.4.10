@@ -1,99 +1,83 @@
+// Modified by changan0617. See docs/campus-flow.md.
+import 'package:flying_kxz/cumt/service_rules.dart';
 //"我的"页面
 import 'dart:io';
+import 'myself_page_child/accounts.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart' show CookieManager;
+
 import 'package:community_material_icon/community_material_icon.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_easyhub/flutter_easy_hub.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttericon/linearicons_free_icons.dart';
-import 'package:flying_kxz/cumt_spider/cumt.dart';
-import 'package:flying_kxz/flying_ui_kit/Text/text.dart';
-import 'package:flying_kxz/flying_ui_kit/Theme/theme.dart';
-import 'package:flying_kxz/flying_ui_kit/config.dart';
-import 'package:flying_kxz/flying_ui_kit/container.dart';
-import 'package:flying_kxz/flying_ui_kit/dialog.dart';
-import 'package:flying_kxz/flying_ui_kit/loading.dart';
-import 'package:flying_kxz/flying_ui_kit/toast.dart';
-import 'package:flying_kxz/flying_ui_kit/webview.dart';
-import 'package:flying_kxz/Model/global.dart';
-import 'package:flying_kxz/Model/prefs.dart';
-import 'package:flying_kxz/net_request/feedback_post.dart';
+import 'package:flying_kxz/model/prefs.dart';
+import 'package:flying_kxz/cumt/cumt.dart';
+import 'package:flying_kxz/pages/background/background_provider.dart';
+import 'package:flying_kxz/pages/navigator_page_child/diy_page_child/book/spider.dart';
+import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/cumt_login/util/prefs.dart';
+import 'package:flying_kxz/util/logger/log.dart';
 import 'package:flying_kxz/pages/app_upgrade.dart';
 import 'package:flying_kxz/pages/login_page.dart';
-import 'package:flying_kxz/pages/navigator_page.dart';
-import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/balance/components/preview.dart';
-import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/balance/utils/provider.dart';
+import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/balance/preview.dart';
 import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/invite_page.dart';
 import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/power/components/preview.dart';
-import 'package:flying_kxz/pages/navigator_page_child/myself_page_child/power/utils/provider.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:flying_kxz/ui/ui.dart';
 import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
-import '../../flying_ui_kit/toast.dart';
-import 'myself_page_child/about_page.dart';
-import 'myself_page_child/cumtLogin_view.dart';
+
+import 'myself_page_child/aboutus/about_page.dart';
+import 'myself_page_child/balance/provider.dart';
+import 'myself_page_child/cumt_login/cumtLogin_help_page.dart';
+import 'myself_page_child/cumt_login/cumtLogin_view.dart';
+import 'myself_page_child/power/utils/provider.dart';
 
 class MyselfPage extends StatefulWidget {
+  const MyselfPage({Key? key}) : super(key: key);
   @override
   _MyselfPageState createState() => _MyselfPageState();
 }
 
 class _MyselfPageState extends State<MyselfPage>
     with AutomaticKeepAliveClientMixin {
-  ThemeProvider themeProvider;
-  Cumt cumt;
-
+  late ThemeProvider themeProvider;
+  late BackgroundProvider backgroundProvider;
+  late Cumt cumt; // 用于网络请求
   @override
   void initState() {
     super.initState();
-    _initInstance();
-    _initBalanceAndPowerProvider();
-    sendInfo('我的', '初始化我的页面');
-  }
-
-  void _initInstance(){
     cumt = Cumt.getInstance();
+    Logger.log("Myself", "初始化");
   }
 
+  // 退出登录
   void _signOut() async {
-    sendInfo('退出登录', '退出了登录');
-    await Global.clearPrefsData();
-    backImgFile = null;
-    await cumt.clearCookie();
-    cumt.init();
+    Logger.log("Myself", "退出登录");
+    BookSpider.dispose();
+    await CookieManager.instance().deleteAllCookies();
+    cumt.replacePortal(null,'','');
+    await Prefs.prefs!.clear();
+    BackgroundProvider.backgroundPath=null;
+    if(!mounted)return;
+    context.read<PowerProvider>().resetAccount();
+    context.read<BalanceProvider>().resetAccount();
     toLoginPage(context);
   }
 
-  Future<bool> _initBalanceAndPowerProvider()async{
-    bool ok = false;
-    await Future.wait([cumt.login(Prefs.username??"", Prefs.password??"")]).then((value)async{
-      ok = await Provider.of<BalanceProvider>(context,listen: false).getBalance();
-    }).then((value)async{
-      ok = await Provider.of<PowerProvider>(context,listen: false).getPreview();
-    });
-    return ok;
-  }
 
 
   Future<void> _feedback() async {
-    String text = await FlyDialogInputShow(context,
+    String? text = await FlyDialogInputShow(context,
         hintText:
             "感谢您提出宝贵的建议，这对我们非常重要！\n*｡٩(ˊᗜˋ*)و*｡\n\n(也可以留下您的联系方式，方便我们及时联络您)",
         confirmText: "发送",
         maxLines: 10);
     if (text != null) {
-      await feedbackPost(context, text: text);
-      sendInfo('反馈与建议', '发送了反馈:$text');
-    }
-  }
-
-  Future<void> _refresh() async {
-    if(await _initBalanceAndPowerProvider()){
-      showToast("刷新成功！");
-    }else{
-      showToast("刷新失败～");
+      await cumt.dio
+          .post("https://user.kxz.atcumt.com/admin/version_new", data: {
+        'data': text,
+      });
+      Logger.log('Myself', '反馈');
     }
   }
 
@@ -101,29 +85,63 @@ class _MyselfPageState extends State<MyselfPage>
   Widget build(BuildContext context) {
     super.build(context);
     themeProvider = Provider.of<ThemeProvider>(context);
-    return _myselfScaffold(children: [
-      SizedBox(
-        height: kToolbarHeight,
-      ),
-      _header(), // 个人资料区域
-      Wrap(
-        runSpacing: spaceCardMarginTB,
-        children: [
-          // NoticeCard(),
-          _preview(), // 校园卡、宿舍电量
-          _container1(), // 校园网登录、、
-          _container2(), // 关于我们、、
-          _container3() // 退出登录、、
-        ],
-      ),
-      SizedBox(
-        height: 10,
-      ),
-      _privacyTextButton()
-    ]);
+    backgroundProvider = Provider.of<BackgroundProvider>(context);
+    final powerProvider = Provider.of<PowerProvider>(context);
+    final balanceProvider = Provider.of<BalanceProvider>(context);
+    return RefreshIndicator(
+      color: themeProvider.colorMain,
+      onRefresh: () async{
+        if(await balanceProvider.getBalance()){
+          showToast("刷新成功:校园卡余额");
+        }else{
+          showToast("刷新失败:校园卡余额");
+        }
+        if(Prefs.powerBuilding!=null){
+          var ok = await powerProvider.getPreview();
+          await Future.delayed(Duration(seconds: 1));
+          if(ok){
+            showToast("刷新成功:宿舍电量");
+          }else{
+            showToast("刷新失败:宿舍电量");
+          }
+        }
+      },
+      child: _myselfScaffold(children: [
+        SizedBox(
+          height: kToolbarHeight,
+        ),
+        _header(), // 个人资料区域
+        Wrap(
+          runSpacing: spaceCardMarginTB,
+          children: [
+            // NoticeCard(),
+            _preview(), // 校园卡、宿舍电量
+            _container1(), // 校园网登录、、
+            _container2(), // 关于我们、、
+            _container3() // 退出登录、、
+          ],
+        ),
+        Wrap(
+          direction: Axis.vertical,
+          spacing: spaceCardMarginTB,
+          crossAxisAlignment:WrapCrossAlignment.center,
+          children: [
+            Container(),
+            _miniTextButton(title: "ICP备案号：鲁ICP备2024109602号-1A",url: "https://beian.miit.gov.cn"),
+            _miniTextButton(title: "隐私政策",url: "https://kxz.atcumt.com/privacy.html"),
+          ],
+        ),
+        SizedBox(
+          height: spaceCardMarginTB,
+        ),
+        SizedBox(
+          height: spaceCardMarginTB,
+        ),
+      ]),
+    );
   }
 
-  Widget _myselfScaffold({@required List<Widget> children}) {
+  Widget _myselfScaffold({required List<Widget> children}) {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: PreferredSize(
@@ -131,30 +149,21 @@ class _MyselfPageState extends State<MyselfPage>
         child: AppBar(
           leading: Container(),
           backgroundColor: Colors.transparent,
-          systemOverlayStyle: themeProvider.simpleMode ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
+          systemOverlayStyle: themeProvider.simpleMode
+              ? SystemUiOverlayStyle.dark
+              : SystemUiOverlayStyle.light,
         ),
       ),
-      body: RefreshIndicator(
-        color: themeProvider.colorMain,
-        onRefresh: () => _refresh(),
-        child: Container(
-          height: double.infinity,
-          child: SingleChildScrollView(
-            physics:
-                AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () {
-                // 触摸收起键盘
-                FocusScope.of(context).requestFocus(FocusNode());
-              },
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                    spaceCardMarginRL, 0, spaceCardMarginRL, 0),
-                child: Column(
-                  children: children,
-                ),
-              ),
+      body: Container(
+        height: double.infinity,
+        child: SingleChildScrollView(
+          physics:
+              AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                spaceCardMarginRL, 0, spaceCardMarginRL, 0),
+            child: Column(
+              children: children,
             ),
           ),
         ),
@@ -196,9 +205,9 @@ class _MyselfPageState extends State<MyselfPage>
   }
 
   Widget _myselfIconTitleButton(
-      {@required IconData icon,
-      @required String title,
-      GestureTapCallback onTap,
+      {required IconData icon,
+      required String title,
+      GestureTapCallback? onTap,
       bool loading = false}) {
     return InkWell(
       onTap: onTap,
@@ -235,37 +244,43 @@ class _MyselfPageState extends State<MyselfPage>
     );
   }
 
-  Widget _privacyTextButton() {
-    return TextButton(
-      onPressed: () {
+  Widget _miniTextButton({required String title,required String url}) {
+    return InkWell(
+      onTap: () {
         Navigator.push(
             context,
             CupertinoPageRoute(
                 builder: (context) => FlyWebView(
-                      title: "隐私政策",
-                      initialUrl: "https://kxz.atcumt.com/privacy.html",
+                      title: title,
+                      initialUrl: url,
                     )));
       },
       child: FlyText.main35(
-        "隐私政策",
+        title,
         color: themeProvider.colorNavText.withOpacity(0.5),
       ),
     );
   }
 
+  final _settingsKey = GlobalKey();
   Widget _container1() {
-    return _buttonList(children: <Widget>[
+    return FlyContainer(child:KeyedSubtree(key:_settingsKey,child:Column(children: <Widget>[
       FlyFlexibleButton(
         icon: Icons.language_outlined,
-        title: '校园网登录',
+        title: '校园网自动登录',
         secondChild: CumtLoginView(),
+        onStart: (context) {
+          if (CumtLoginPrefs.cumtLoginUsername == "") {
+            toCumtLoginHelpPage(context);
+          }
+        },
       ),
       FlyFlexibleButton(
         title: "个性化",
         icon: LineariconsFree.shirt,
         secondChild: _buildPersonalise(),
       ),
-    ]);
+    ])));
   }
 
   Widget _container2() {
@@ -276,14 +291,22 @@ class _MyselfPageState extends State<MyselfPage>
           title: '关于我们',
           onTap: () => toAboutPage(context)),
       //反馈与建议
-      _myselfIconTitleButton(
-          icon: Icons.feedback_outlined,
-          title: '反馈与建议',
-          onTap: () => _feedback()),
+      // _myselfIconTitleButton(
+      //     icon: Icons.feedback_outlined,
+      //     title: '反馈与建议',
+      //     onTap: () => _feedback()),
       //分享App
       _myselfIconTitleButton(
-          icon: Icons.share_outlined,
-          title: '分享App',
+          icon: Icons.feedback_outlined,
+          title: '校园服务规则',onTap:()async{
+            final n=await ServiceRules.update(force:true);
+            if(!mounted)return;
+            showDialog(context:context,builder:(c)=>AlertDialog(title:Text('已验证更新 $n/2 项'),
+              content:Text(ServiceRules.summary+'\n\n未更新的项目继续使用已验证缓存或内置设置。'),
+              actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('知道了'))]));
+          }),
+      _myselfIconTitleButton(icon:Icons.chat_bubble_outline,
+          title: '联系我们',
           onTap: () => FlyDialogDIYShow(context, content: InvitePage())),
       UniversalPlatform.isIOS
           ? Container()
@@ -297,7 +320,11 @@ class _MyselfPageState extends State<MyselfPage>
   Widget _container3() {
     return _buttonList(children: [
       _myselfIconTitleButton(
-          icon: Icons.logout, title: "退出登录", onTap: () => _willSignOut(context))
+          icon: Icons.manage_accounts_outlined,title:'账号管理',onTap:()async{
+            await Navigator.push(context,CupertinoPageRoute(builder:(_)=>const Accounts()));
+            if(mounted)setState((){});
+          }),
+      _myselfIconTitleButton(icon: Icons.logout, title: "清空本机数据并退出" , onTap: () => _willSignOut(context))
     ]);
   }
 
@@ -307,6 +334,9 @@ class _MyselfPageState extends State<MyselfPage>
           EdgeInsets.fromLTRB(spaceCardPaddingRL, 0, spaceCardPaddingRL, 0),
       child: Wrap(
         children: [
+          _buildDiyButton('柔光玻璃',child:_buildSwitch(themeProvider.softGlass,
+              onChanged:(value)=>themeProvider.softGlass=value)),
+          _buildDiyButton('跟随系统',child:_buildSwitch(themeProvider.followSystem,onChanged:(v)=>themeProvider.followSystem=v)),
           _buildDiyButton("简约白",
               child: _buildSwitch(themeProvider.simpleMode, onChanged: (v) {
                 setState(() {
@@ -322,8 +352,9 @@ class _MyselfPageState extends State<MyselfPage>
           !UniversalPlatform.isWindows
               ? Wrap(
                   children: [
+                    _buildDiyButton('青蓝背景',child:_buildSwitch(themeProvider.aqua,onChanged:(v)=>themeProvider.aqua=v)),
                     _buildDiyButton("更换背景",
-                        onTap: () => _changeBackgroundImage(),
+                        onTap: () => backgroundProvider.setBackgroundImage(),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
@@ -335,6 +366,14 @@ class _MyselfPageState extends State<MyselfPage>
                             )
                           ],
                         )),
+                    if(backgroundProvider.recent.isNotEmpty)
+                      _buildDiyButton('最近背景',child:Row(mainAxisSize:MainAxisSize.min,children:[
+                        for(final path in backgroundProvider.recent)GestureDetector(
+                          onTap:()=>backgroundProvider.selectBackground(path),
+                          child:Padding(padding:const EdgeInsets.all(3),child:ClipRRect(borderRadius:BorderRadius.circular(6),
+                            child:Image.file(File(path),width:36,height:36,fit:BoxFit.cover,cacheWidth:100,
+                              errorBuilder:(_,__,___)=>const Icon(Icons.broken_image_outlined)))))
+                      ])),
                     _buildDiyButton("背景透明",
                         child: _buildSliver(themeProvider.transBack,
                             onChanged: (v) {
@@ -343,7 +382,7 @@ class _MyselfPageState extends State<MyselfPage>
                     _buildDiyButton("背景模糊",
                         child: _buildSliver(themeProvider.blurBack, max: 30.0,
                             onChanged: (v) {
-                          themeProvider.blurBack = v;
+                          themeProvider.aqua=false;themeProvider.blurBack = v;
                         })),
                     _buildDiyButton("卡片透明",
                         child: _buildSliver(themeProvider.transCard,
@@ -394,16 +433,25 @@ class _MyselfPageState extends State<MyselfPage>
     return InkWell(
       onTap: () => themeProvider.colorMain = color,
       child: Container(
-        height: fontSizeMain40 * 2,
-        width: fontSizeMain40 * 2,
         decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(100), color: color),
+            borderRadius: BorderRadius.circular(100), border: Border.all(color: themeProvider.colorMain == color ? themeProvider.colorMain : Colors.transparent, width: 2.5)),
+        child: Padding(
+          padding: const EdgeInsets.all(1.5),
+          child: Container(
+            height: fontSizeMain40 * 2,
+            width: fontSizeMain40 * 2,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(100),
+              color: color
+            ),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildDiyButton(String title,
-      {@required Widget child, GestureTapCallback onTap}) {
+      {required Widget child, GestureTapCallback? onTap}) {
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -428,11 +476,11 @@ class _MyselfPageState extends State<MyselfPage>
     );
   }
 
-  Widget _buildSwitch(bool value, {@required ValueChanged<bool> onChanged}) {
+  Widget _buildSwitch(bool value, {required ValueChanged<bool> onChanged}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Switch(
+        Switch.adaptive(
           activeColor: themeProvider.colorMain,
           value: value,
           onChanged: onChanged,
@@ -444,7 +492,7 @@ class _MyselfPageState extends State<MyselfPage>
   Widget _buildSliver(double value,
       {double max = 1.0,
       double min = 0.0,
-      @required ValueChanged<double> onChanged}) {
+      required ValueChanged<double> onChanged}) {
     return Slider(
       inactiveColor: Theme.of(context).unselectedWidgetColor,
       activeColor: themeProvider.colorMain,
@@ -455,28 +503,6 @@ class _MyselfPageState extends State<MyselfPage>
     );
   }
 
-  void _changeBackgroundImage() async {
-    PickedFile pickedFile =
-        await ImagePicker().getImage(source: ImageSource.gallery);
-    if (pickedFile == null) return;
-    final File tempImgFile = File(pickedFile.path);
-    String imageFileName = tempImgFile.path.substring(
-        tempImgFile.path.lastIndexOf('/') + 1, tempImgFile.path.length);
-    Directory tempDir = await getApplicationDocumentsDirectory();
-    Directory directory = new Directory('${tempDir.path}/images');
-    if (!directory.existsSync()) {
-      directory.createSync();
-    }
-    backImgFile = await tempImgFile.copy('${directory.path}/$imageFileName');
-    backImg = new Image.file(
-      backImgFile,
-      fit: BoxFit.cover,
-      gaplessPlayback: true,
-    );
-    await precacheImage(new FileImage(backImgFile), context);
-    Prefs.backImg = backImgFile.path;
-    navigatorPageController.jumpToPage(0);
-  }
 
   //确定退出
   Future<bool> _willSignOut(context) async {
@@ -491,11 +517,11 @@ class _MyselfPageState extends State<MyselfPage>
               maxLine: 100,
             ),
             actions: <Widget>[
-              FlatButton(
+              TextButton(
                 onPressed: () => _signOut(),
                 child: FlyText.main40('确定', color: colorMain),
               ),
-              FlatButton(
+              TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 child: FlyText.mainTip40(
                   '取消',
@@ -576,34 +602,10 @@ class _MyselfPageState extends State<MyselfPage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: <Widget>[
-                  Text(
-                    "$title，" + name,
-                    style: TextStyle(
-                        color: themeProvider.colorNavText,
-                        fontWeight: FontWeight.bold,
-                        fontSize: ScreenUtil().setSp(60)),
-                  ),
-                  // Row(
-                  //   children: [
-                  //     Container(
-                  //       padding: EdgeInsets.fromLTRB(
-                  //           fontSizeMini38 / 2, 0, fontSizeMini38 / 2, 0),
-                  //       decoration: BoxDecoration(
-                  //           color: colorMain.withAlpha(200),
-                  //           borderRadius: BorderRadius.circular(2)),
-                  //       child: (Prefs.rank!=null&&int.parse(Prefs.rank)<=2000)?Row(
-                  //         children: [
-                  //           FlyText.mini30("内测会员",
-                  //               color: Colors.white,
-                  //               textAlign: TextAlign.center),
-                  //           FlyText.mini30(
-                  //               " No.${Prefs.rank}",
-                  //               color: Colors.white)
-                  //         ],
-                  //       ):Container(),
-                  //     ),
-                  //   ],
-                  // ),
+                  HeaderWelcomeText(key:ValueKey(Prefs.username),title: title, name: Prefs.name??'', style: TextStyle(
+                      color: themeProvider.colorNavText,
+                      fontWeight: FontWeight.bold,
+                      fontSize: ScreenUtil().setSp(60)),),
                   SizedBox(
                     height: 5,
                   ),
@@ -626,20 +628,69 @@ class _MyselfPageState extends State<MyselfPage>
   bool get wantKeepAlive => true;
 }
 
+class HeaderWelcomeText extends StatefulWidget {
+  final String? title;
+  final String name;
+  final TextStyle? style;
+  HeaderWelcomeText({
+    Key? key,this.title,required this.name,this.style
+  }) : super(key: key);
+
+
+  @override
+  State<HeaderWelcomeText> createState() => _HeaderWelcomeTextState();
+}
+
+class _HeaderWelcomeTextState extends State<HeaderWelcomeText> {
+  late String name;
+
+  @override
+  void initState() {
+    super.initState();
+    this.name = widget.name;
+    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+      refreshIfNone();
+    });
+  }
+
+  refreshIfNone()async{
+    if(this.name=='' && Prefs.username!=null){
+      final user=Prefs.username;
+      await Cumt.getInstance().loginDefault();
+      var res = await Cumt.getInstance().getNamePhone();
+      if(!mounted||Prefs.username!=user)return;
+      setState(() {
+        this.name = res['name'];
+      });
+      Prefs.name = this.name;
+    }
+  }
+
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      "${widget.title}，" + name,
+      style: widget.style,
+    );
+  }
+}
+
 class FlyFlexibleButton extends StatefulWidget {
-  final Widget secondChild;
+  final Widget? secondChild;
   final String title;
-  final IconData icon;
-  final String previewStr;
-  final GestureTapCallback onTap;
+  final IconData? icon;
+  final String? previewStr;
+  final GestureTapCallback? onTap;
+  final void Function(BuildContext context)? onStart; // 打开前的操作，只会执行一次
 
   const FlyFlexibleButton(
-      {Key key,
+      {Key? key, required this.title,
       this.secondChild,
-      this.title,
       this.icon,
       this.previewStr,
-      this.onTap})
+      this.onTap,
+      this.onStart})
       : super(key: key);
 
   @override
@@ -649,8 +700,8 @@ class FlyFlexibleButton extends StatefulWidget {
 class _FlyFlexibleButtonState extends State<FlyFlexibleButton> {
   bool showSecond = false;
   double opacity = 0;
-  ThemeProvider themeProvider;
-
+  late ThemeProvider themeProvider;
+  bool onStarted = false; //是否执行过onStart
   @override
   Widget build(BuildContext context) {
     themeProvider = Provider.of<ThemeProvider>(context);
@@ -705,6 +756,10 @@ class _FlyFlexibleButtonState extends State<FlyFlexibleButton> {
   Widget _button() => InkWell(
         onTap: widget.onTap ??
             () {
+              if(onStarted==false&&widget.onStart!=null){
+                widget.onStart!(context);
+                onStarted = true;
+              }
               setState(() {
                 showSecond = !showSecond;
                 if (showSecond) {
@@ -742,7 +797,7 @@ class _FlyFlexibleButtonState extends State<FlyFlexibleButton> {
                         children: [
                           widget.previewStr != null
                               ? FlyText.main35(
-                                  widget.previewStr,
+                                  widget.previewStr!,
                                   color: themeProvider.colorNavText
                                       .withOpacity(0.5),
                                 )
